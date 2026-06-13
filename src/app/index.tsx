@@ -1,98 +1,105 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Stack, useRouter } from 'expo-router';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
+import { EmptyState } from '@/components/EmptyState';
+import { SubscriptionCard } from '@/components/SubscriptionCard';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+import { Spacing } from '@/constants/theme';
+import { formatMoney } from '@/lib/format';
+import { useAppSelector } from '@/store/hooks';
+import { selectMonthlyTotal, selectUpcoming } from '@/store/subscriptionsSlice';
 
 export default function HomeScreen() {
+  const router = useRouter();
+  const upcoming = useAppSelector(selectUpcoming);
+  const monthlyTotal = useAppSelector(selectMonthlyTotal);
+  const currency = useAppSelector((s) => s.settings.currency);
+
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add subscription"
+              hitSlop={12}
+              onPress={() => router.push('/add')}>
+              <Text style={styles.headerAdd}>＋</Text>
+            </Pressable>
+          ),
+        }}
+      />
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+      <FlatList
+        data={upcoming}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.listContent}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <ThemedView type="backgroundElement" style={styles.totalCard}>
+              <ThemedText type="small" themeColor="textSecondary">
+                Estimated monthly spend
+              </ThemedText>
+              <ThemedText type="title" style={styles.totalAmount}>
+                {formatMoney(monthlyTotal, currency)}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {upcoming.length} active{' '}
+                {upcoming.length === 1 ? 'subscription' : 'subscriptions'}
+              </ThemedText>
+            </ThemedView>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
+            <View style={styles.sectionRow}>
+              <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+                UPCOMING RENEWALS
+              </ThemedText>
+              <Pressable onPress={() => router.push('/settings')} hitSlop={8}>
+                <ThemedText type="smallBold" style={styles.link}>
+                  Settings
+                </ThemedText>
+              </Pressable>
+            </View>
+          </View>
+        }
+        renderItem={({ item }) => (
+          <SubscriptionCard
+            subscription={item}
+            currency={currency}
+            onPress={() => router.push({ pathname: '/[id]', params: { id: item.id } })}
           />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
+        )}
+        ListEmptyComponent={
+          <EmptyState
+            title="No subscriptions yet"
+            message="Tap the + button to add your first subscription or bill and start tracking renewals."
           />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
+        }
+      />
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
+  container: { flex: 1 },
+  listContent: { padding: Spacing.three, paddingBottom: Spacing.six },
+  header: { gap: Spacing.three, marginBottom: Spacing.three },
+  totalCard: {
+    borderRadius: 16,
+    padding: Spacing.four,
+    gap: Spacing.one,
+    alignItems: 'flex-start',
+  },
+  totalAmount: { fontSize: 40, lineHeight: 46 },
+  sectionRow: {
     flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
     alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+    justifyContent: 'space-between',
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  sectionLabel: { letterSpacing: 0.5 },
+  link: { color: '#208AEF' },
+  separator: { height: Spacing.two },
+  headerAdd: { fontSize: 26, color: '#208AEF', fontWeight: '600', paddingHorizontal: 4 },
 });
